@@ -89,8 +89,8 @@ export function UploadForm() {
         </Button>
       </form>
       <p className="mt-4 text-xs text-muted-foreground">
-        Note: YouTube URLs aren&apos;t supported in this milestone (they require cookie auth from
-        cloud IPs). Use a direct media URL.
+        Use a direct media URL (mp4 / mp3) — e.g. a file hosted on CloudFront, S3, Vimeo, or the
+        Internet Archive.
       </p>
     </section>
   );
