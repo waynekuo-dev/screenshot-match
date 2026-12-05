@@ -50,10 +50,15 @@ export function SiteHeader({ account = false }: { account?: boolean }) {
             </span>
           )}
           {user && account ? (
-            <Button variant="outline" onClick={signOut} disabled={busy}>
-              <LogOut />
-              {busy ? "Signing out…" : "Sign Out"}
-            </Button>
+            <>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/upload">上傳 / Upload</Link>
+              </Button>
+              <Button variant="outline" onClick={signOut} disabled={busy}>
+                <LogOut />
+                {busy ? "Signing out…" : "Sign Out"}
+              </Button>
+            </>
           ) : (
             <Button asChild size="sm">
               <Link href={user ? "/app" : "/auth"}>
