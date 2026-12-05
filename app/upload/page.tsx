@@ -37,6 +37,7 @@ const STATUS_BADGE: Record<string, string> = {
   downloading: "bg-secondary text-muted-foreground",
   transcribe: "bg-accent text-foreground",
   done: "bg-success/15 text-success",
+  insufficient_credits: "bg-destructive/15 text-destructive",
 };
 
 export default async function UploadPage() {

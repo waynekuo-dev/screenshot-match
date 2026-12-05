@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { AudioLines, ArrowUpRight, LogOut } from "lucide-react";
+import { AudioLines, ArrowUpRight, Coins, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/account/SessionContext";
 import { supabase } from "@/lib/supabase/client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function Brand() {
   return (
@@ -26,6 +26,22 @@ export function SiteHeader({ account = false }: { account?: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [credits, setCredits] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!user || !account) return;
+    let active = true;
+    fetch("/api/credits", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d) setCredits(Number(d.balance));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user, account]);
+
   async function signOut() {
     setBusy(true);
     await queryClient.cancelQueries();
@@ -51,6 +67,12 @@ export function SiteHeader({ account = false }: { account?: boolean }) {
           )}
           {user && account ? (
             <>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/credits">
+                  <Coins />
+                  {credits === null ? "Credits" : `${credits} credits`}
+                </Link>
+              </Button>
               <Button asChild variant="ghost" size="sm">
                 <Link href="/upload">上傳 / Upload</Link>
               </Button>

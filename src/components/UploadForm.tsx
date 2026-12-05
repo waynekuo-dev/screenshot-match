@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,10 +14,12 @@ export function UploadForm() {
   const [language, setLanguage] = useState("zh");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needCredits, setNeedCredits] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setNeedCredits(false);
     setBusy(true);
     try {
       const res = await fetch("/api/jobs", {
@@ -26,6 +29,7 @@ export function UploadForm() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (res.status === 402) setNeedCredits(true);
         setError(data.error || `Request failed (${res.status})`);
         return;
       }
@@ -80,6 +84,14 @@ export function UploadForm() {
         {error && (
           <p role="alert" className="mt-4 text-sm text-destructive">
             {error}
+            {needCredits && (
+              <>
+                {" "}
+                <Link href="/credits" className="font-medium underline">
+                  Buy credits
+                </Link>
+              </>
+            )}
           </p>
         )}
         <Button className="submit" type="submit" disabled={busy}>

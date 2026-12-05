@@ -13,6 +13,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // Fast credit floor: block the obvious "no credits" case at submit. The
+  // precise per-minute check runs on the worker, where the duration is known.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("credits_balance")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!profile || Number(profile.credits_balance) < 1) {
+    return NextResponse.json(
+      { error: "insufficient credits — buy more at /credits" },
+      { status: 402 },
+    );
+  }
+
   const body = await req.json().catch(() => ({}));
   // Trim — pasted URLs often carry a leading/trailing space, which would make
   // the worker treat the URL as a local path and skip the download.

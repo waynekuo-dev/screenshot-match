@@ -55,6 +55,60 @@ def update_session(session_id: str, **fields) -> None:
     db.table("job_sessions").update(fields).eq("id", session_id).execute()
 
 
+def get_credits_balance(user_id: str) -> float:
+    rows = db.table("profiles").select("credits_balance").eq("id", user_id).limit(1).execute().data
+    return float(rows[0]["credits_balance"]) if rows else 0.0
+
+
+def mark_insufficient(job_id: str, user_id: str, minutes: int, balance: float) -> None:
+    """Terminal state: not enough credits. No Whisper call, nothing deducted."""
+    update_job(job_id, status="insufficient_credits")
+    db.table("credit_transactions").insert({
+        "user_id": user_id,
+        "amount": 0,
+        "type": "deduction",
+        "description": f"Insufficient credits: video is {minutes} min, you have {int(balance)}",
+        "job_id": job_id,
+    }).execute()
+
+
+def deduct_credits(job_id: str, user_id: str, minutes: int) -> None:
+    """On success: write a deduction ledger row and decrement the balance."""
+    db.table("credit_transactions").insert({
+        "user_id": user_id,
+        "amount": -minutes,
+        "type": "deduction",
+        "description": f"Transcribed {minutes} min video",
+        "job_id": job_id,
+    }).execute()
+    balance = get_credits_balance(user_id)
+    db.table("profiles").update(
+        {"credits_balance": max(0.0, balance - minutes)}
+    ).eq("id", user_id).execute()
+
+
+def probe_duration_minutes_cheap(url: str) -> "int | None":
+    """Read duration WITHOUT downloading (works for manifest sources like YouTube/
+    Vimeo). Returns None for direct mp4/mp3 URLs that report `NA` — those fall back
+    to a precise ffprobe after download."""
+    url = url.strip()
+    if not url.startswith(("http://", "https://")):
+        return None
+    try:
+        out = subprocess.run(
+            ["yt-dlp", "--print", "duration", "--no-warnings", url],
+            check=True, capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+    except subprocess.SubprocessError:
+        return None
+    if not out or out.upper() == "NA":
+        return None
+    try:
+        return max(1, math.ceil(float(out) / 60))
+    except ValueError:
+        return None
+
+
 def download_video(url: str, dest_dir: Path) -> Path:
     """yt-dlp for URLs; pass through for local file paths."""
     url = url.strip()  # pasted URLs often carry stray whitespace
@@ -130,14 +184,33 @@ def main() -> None:
     job_id = os.environ["JOB_ID"]
     job = get_job(job_id)
     session_id = job["current_session_id"]
+    user_id = job["user_id"]
 
+    # Claim the job FIRST — if anything below crashes, the job sits in
+    # 'downloading' and won't be re-spawned by the distributor's pending poll.
     update_job(job_id, status="downloading")
     print(f"[{job_id}] downloading {job['video_source_url']}")
+
+    balance = get_credits_balance(user_id)
+
+    # Stage 1 — cheap gate: block before downloading when duration is known.
+    cheap_minutes = probe_duration_minutes_cheap(job["video_source_url"])
+    if cheap_minutes is not None and cheap_minutes > balance:
+        mark_insufficient(job_id, user_id, cheap_minutes, balance)
+        print(f"[{job_id}] insufficient credits (pre-download): {cheap_minutes} min > {balance} cr")
+        return
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         video = download_video(job["video_source_url"], tmp_path)
         mp3 = to_mp3(video, tmp_path)
+
+        # Stage 2 — precise gate: ffprobe the actual audio, 1 credit per minute.
+        minutes = max(1, math.ceil(get_duration_seconds(mp3) / 60))
+        if minutes > balance:
+            mark_insufficient(job_id, user_id, minutes, balance)
+            print(f"[{job_id}] insufficient credits: {minutes} min > {balance} cr")
+            return
 
         update_job(job_id, status="transcribe")
         chunks = split_chunks(mp3, tmp_path)
@@ -148,9 +221,10 @@ def main() -> None:
         )
 
         update_session(session_id, subtitle_txt_content=full_text)
+        deduct_credits(job_id, user_id, minutes)
         update_job(job_id, status="done")
 
-    print(f"[{job_id}] done — {len(full_text)} chars")
+    print(f"[{job_id}] done — {len(full_text)} chars, -{minutes} cr")
 
 
 if __name__ == "__main__":
