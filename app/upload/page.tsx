@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SiteHeader, SiteFooter } from "@/components/SiteHeader";
 import { PageMeta } from "@/components/PageMeta";
 import { UploadForm } from "@/components/UploadForm";
+import { SummaryCell } from "@/components/SummaryCell";
 
 // Reads the cookie session + the user's jobs, so it must render per-request.
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ type Job = {
   created_at: string;
   video_source_url: string;
   status: string;
+  current_session_id: string | null;
 };
 
 function relativeTime(iso: string): string {
@@ -48,11 +50,24 @@ export default async function UploadPage() {
 
   const { data } = await supabase
     .from("jobs")
-    .select("id, created_at, video_source_url, status")
+    .select("id, created_at, video_source_url, status, current_session_id")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(20);
   const jobs = (data ?? []) as Job[];
+
+  // Which jobs already have a cached summary? (controls View vs Summarize label)
+  const sessionIds = jobs.map((j) => j.current_session_id).filter(Boolean) as string[];
+  const summarized = new Set<string>();
+  if (sessionIds.length) {
+    const { data: sess } = await supabase
+      .from("job_sessions")
+      .select("id, summary_content")
+      .in("id", sessionIds);
+    for (const s of sess ?? []) {
+      if (s.summary_content) summarized.add(s.id);
+    }
+  }
 
   return (
     <>
@@ -75,6 +90,7 @@ export default async function UploadPage() {
                   <th className="px-4 py-3 font-medium">URL</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Transcript</th>
+                  <th className="px-4 py-3 font-medium">Summary</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,6 +124,15 @@ export default async function UploadPage() {
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <SummaryCell
+                        jobId={job.id}
+                        status={job.status}
+                        hasSummary={
+                          !!job.current_session_id && summarized.has(job.current_session_id)
+                        }
+                      />
                     </td>
                   </tr>
                 ))}
