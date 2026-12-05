@@ -57,6 +57,7 @@ def update_session(session_id: str, **fields) -> None:
 
 def download_video(url: str, dest_dir: Path) -> Path:
     """yt-dlp for URLs; pass through for local file paths."""
+    url = url.strip()  # pasted URLs often carry stray whitespace
     if url.startswith(("http://", "https://")):
         out_template = str(dest_dir / "video.%(ext)s")
         subprocess.run(["yt-dlp", "-o", out_template, url], check=True)

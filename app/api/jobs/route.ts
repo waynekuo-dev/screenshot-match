@@ -14,9 +14,13 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json().catch(() => ({}));
-  if (!body.video_source_url) {
+  // Trim — pasted URLs often carry a leading/trailing space, which would make
+  // the worker treat the URL as a local path and skip the download.
+  const videoUrl = typeof body.video_source_url === "string" ? body.video_source_url.trim() : "";
+  if (!videoUrl) {
     return NextResponse.json({ error: "video_source_url required" }, { status: 400 });
   }
+  const topic = typeof body.topic === "string" && body.topic.trim() ? body.topic.trim() : null;
 
   // 2. Insert job + its first session with the Secret key (bypasses RLS).
   //    The caller is already authenticated above; we set user_id explicitly.
@@ -26,8 +30,8 @@ export async function POST(req: Request) {
     .from("jobs")
     .insert({
       user_id: user.id,
-      video_source_url: body.video_source_url,
-      topic: body.topic ?? null,
+      video_source_url: videoUrl,
+      topic,
       language: body.language ?? "zh",
       status: "pending",
     })
