@@ -25,7 +25,12 @@ def _get_secret(client, name: str) -> str:
 
 
 def _load_secrets() -> dict[str, str]:
-    """Pull the three M1 secrets from AWS Secrets Manager."""
+    """Load the three creds. Prefer env vars (M4 / Fargate: injected by the Lambda's
+    RunTask override), falling back to AWS Secrets Manager (M1 / EC2 instance profile).
+    The same image therefore runs in both environments."""
+    keys = ("OPENAI_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY")
+    if all(os.environ.get(k) for k in keys):
+        return {k: os.environ[k] for k in keys}
     sm = boto3.client("secretsmanager")
     return {
         "OPENAI_API_KEY": _get_secret(sm, "openai-api-key"),
