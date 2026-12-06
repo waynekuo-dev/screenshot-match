@@ -1,0 +1,14 @@
+version: 0.2
+# Courier build: CodeBuild has full AWS reach, so it downloads the Lambda deps,
+# zips the layer + handler, and uploads both to S3 (the Cowork bash sandbox can't
+# reach S3 directly). Run with --buildspec-override + ARTIFACTS_BUCKET env.
+# Every command is quoted — the `:all:` in the pip flag otherwise trips YAML.
+phases:
+  build:
+    commands:
+      - "pip download --platform manylinux2014_x86_64 --only-binary=:all: --target python supabase boto3"
+      - "zip -r deps-layer.zip python"
+      - "cp worker/lambda_distributor.py lambda_distributor.py"
+      - "zip handler.zip lambda_distributor.py"
+      - "aws s3 cp deps-layer.zip s3://${ARTIFACTS_BUCKET}/deps-layer.zip"
+      - "aws s3 cp handler.zip s3://${ARTIFACTS_BUCKET}/handler.zip"
