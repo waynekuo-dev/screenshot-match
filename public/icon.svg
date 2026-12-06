@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#D4733E"/>
+  <!-- clapperboard body -->
+  <rect x="14" y="30" width="36" height="20" rx="3.5" fill="#ffffff"/>
+  <!-- hinged striped top bar -->
+  <path d="M14 30 L14 23 L50 20 L50 27 Z" fill="#ffffff"/>
+  <!-- diagonal slashes (tile colour showing through) -->
+  <path d="M22 21.6 L18.3 27.6 M31 20.9 L27.3 26.9 M40 20.2 L36.3 26.2"
+        stroke="#D4733E" stroke-width="2.8" stroke-linecap="round"/>
+</svg>
